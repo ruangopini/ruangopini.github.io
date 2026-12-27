@@ -1855,7 +1855,7 @@
       <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap">
         <div>
           <h3 style="margin:0 0 6px">Uji RSS Scout</h3>
-          <p class="helper-note" style="margin:0">Simulasi pemindaian RSS. Mode ini tidak menjalankan AI, tidak membuat riwayat tugas, dan tidak memakai kuota harian.</p>
+          <p class="helper-note" style="margin:0">Simulasi pemindaian RSS. Tidak membuat tugas AI atau memakai kuota; kegiatan uji tetap dicatat di Log Aktivitas.</p>
         </div>
         <div style="display:flex;gap:8px;flex-wrap:wrap"><button type="button" class="tiny-button primary" id="runScoutDryTest">UJI SCOUT</button><button type="button" class="tiny-button" id="runScoutProductionOne">UJI PRODUKSI 1 ARTIKEL</button></div>
       </div>
@@ -1918,9 +1918,11 @@
       setMessage(message,'Uji Scout selesai. Periksa kandidat dan hasil penyaringan di bawah. Tidak ada tugas AI yang dijalankan.','success');
 
       await audit('ai_news_scout_dry_run','ai_news_scout',null,{
+        active_sources_found:data.active_sources_found??null,
         feeds_checked:data.feeds_checked??null,
-        candidates_found:data.candidates_found??null,
-        new_candidates:data.new_candidates??null
+        rss_candidates:data.rss_candidates??null,
+        new_rss_candidates:data.new_rss_candidates??null,
+        education_candidates_passed:data.education_candidates_passed??null
       });
     }catch(error){
       setMessage(message,error.message||'Uji Scout gagal dijalankan.','error');
