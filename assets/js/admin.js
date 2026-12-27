@@ -8,7 +8,7 @@
   const $=RO.$,$$=RO.$$;
   const state={
     user:null,profile:null,articles:[],submissions:[],staff:[],ads:[],adInquiries:[],rejectedAdInquiries:[],
-    aiRuns:[],aiTestRuns:[],aiTodayCount:0,aiDailyTarget:1,aiDailyMax:5,
+    aiRuns:[],aiTestRuns:[],aiTodayCount:0,aiDailyTarget:2,aiDailyMax:10,
     articlePage:0,articlePageSize:25,articleCount:0,articleLoadRequest:0,
     sitePages:[],navItems:[],mediaItems:[],categories:[],sourceFeeds:[],users:[]
   };
@@ -1803,7 +1803,7 @@
 
   function updateAiQuotaUi(){
     const count=state.aiTodayCount;
-    const max=Math.max(1,Math.min(100,Number(state.aiDailyMax)||5));
+    const max=Math.max(1,Math.min(100,Number(state.aiDailyMax)||10));
 
     $('#aiTodayCount').textContent=count;
 
@@ -2085,8 +2085,8 @@
 
       if(settings.error)throw settings.error;
 
-      state.aiDailyTarget=Math.max(1,Math.min(100,Number(settings.data?.ai_daily_target)||1));
-      state.aiDailyMax=Math.max(state.aiDailyTarget,Math.min(100,Number(settings.data?.ai_daily_max)||5));
+      state.aiDailyTarget=Math.max(1,Math.min(100,Number(settings.data?.ai_daily_target)||2));
+      state.aiDailyMax=Math.max(state.aiDailyTarget,Math.min(100,Number(settings.data?.ai_daily_max)||10));
 
       const quotaLabel=$('#aiQuotaLabel');
       if(quotaLabel)quotaLabel.textContent=` / ${state.aiDailyMax} batas harian`;
@@ -2198,7 +2198,7 @@
     if(state.aiTodayCount>=state.aiDailyMax){
       setMessage(
         msg,
-        `Batas harian pada dashboard telah tercapai (${state.aiTodayCount}/${state.aiDailyMax}).`,
+        `Batas maksimal harian telah tercapai (${state.aiTodayCount}/${state.aiDailyMax}). Tugas baru dapat dijalankan setelah kuota harian direset.`,
         'error'
       );
       return;
@@ -3177,8 +3177,8 @@
     if(error){reportError(error);setMessage($('#settingsMessage'),`Pengaturan tidak dapat dimuat: ${error.message}`,'error');return;}
     settingsRecord=data;settingsHistory=Array.isArray(data.settings_history)?data.settings_history:[];
     fillSettingsForm(snapshotFromRecord(data));renderSettingsHistory();
-    state.aiDailyTarget=Math.max(1,Math.min(100,Number(data.ai_daily_target)||1));
-    state.aiDailyMax=Math.max(state.aiDailyTarget,Math.min(100,Number(data.ai_daily_max)||5));
+    state.aiDailyTarget=Math.max(1,Math.min(100,Number(data.ai_daily_target)||2));
+    state.aiDailyMax=Math.max(state.aiDailyTarget,Math.min(100,Number(data.ai_daily_max)||10));
     const quotaLabel=$('#aiQuotaLabel');if(quotaLabel)quotaLabel.textContent=` / ${state.aiDailyMax} batas harian`;
     const policy=$('.ai-policy-banner');
     if(policy)policy.textContent=`Aturan produksi: target ${state.aiDailyTarget} artikel AI/hari, batas maksimal ${state.aiDailyMax} artikel AI/hari. Semua hasil masuk antrean review dan tidak dapat terbit otomatis.`;
