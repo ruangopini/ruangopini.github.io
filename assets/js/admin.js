@@ -1976,21 +1976,42 @@
         body:{dry_run:true},headers:{Authorization:`Bearer ${accessToken}`}
       });
       if(scanError)throw await scoutFunctionError(scanError,'Gagal memeriksa ulang kandidat melalui ai-news-scout.');
-      if(!scan?.success||!Array.isArray(scan.preview)||!scan.preview.length)throw new Error('Tidak ada kandidat pendidikan yang lolos pemeriksaan ulang. Tidak ada kuota yang digunakan.');
-      const candidate=scan.preview[0];
-      if(!candidate?.url)throw new Error('URL kandidat teratas tidak tersedia.');
+      if(!scan?.success||!Array.isArray(scan.preview))throw new Error(scan?.error||'Scout tidak mengembalikan daftar kandidat yang valid.');
+      const planned=Number(scan.planned_tasks_if_production)||0;
+      if(planned<=0){
+        if(output){output.textContent=JSON.stringify({quota_check:scan,production_result:null},null,2);output.hidden=false;}
+        const quotaExhausted=Number(scan.remaining_target)<=0||Number(scan.remaining_max)<=0;
+        const skipMessage=quotaExhausted
+          ?`Target harian atau batas kuota sudah tercapai. Terpakai ${scan.used_today??0}; target ${scan.daily_target??'-'}, batas maksimal ${scan.daily_max??'-'}. Tidak ada produksi dijalankan.`
+          :'Belum ada kandidat pendidikan yang lolos pemeriksaan. Tidak ada kuota yang digunakan.';
+        setMessage(message,scan.reason||skipMessage,'error');
+        await audit('ai_news_scout_production_batch_skipped','ai_news_scout',null,{used_today:scan.used_today??0,daily_target:scan.daily_target??null,daily_max:scan.daily_max??null,reason:scan.reason??skipMessage});
+        await loadAI();
+        await loadOverview();
+        return;
+      }
+      if(!scan.preview.length)throw new Error('Tidak ada kandidat pendidikan yang lolos pemeriksaan ulang. Tidak ada kuota yang digunakan.');
       const {data,error}=await RO.client.functions.invoke('ai-news-scout',{
         body:{production_batch:true},
         headers:{Authorization:`Bearer ${accessToken}`}
       });
       if(error)throw await scoutFunctionError(error,'Gagal menjalankan produksi melalui ai-news-scout.');
-      if(output){output.textContent=JSON.stringify({selected_candidate:candidate,production_result:data},null,2);output.hidden=false;}
-      if(!data||data.success!==true||Number(data.tasks_succeeded)!==Math.min(Number(scan.daily_target)||1,Number(scan.daily_max)||1,scan.preview.length)){
-        setMessage(message,data?.error||'Produksi tidak berhasil diselesaikan. Periksa hasil dan log sebelum mencoba ulang.','error');
+      if(output){output.textContent=JSON.stringify({quota_check:scan,production_result:data},null,2);output.hidden=false;}
+      if(data?.skipped){
+        setMessage(message,data.reason||'Produksi dilewati karena newsroom sudah berjalan hari ini. Tidak ada tugas baru yang dibuat.','error');
+      }else if(data?.success===true&&Number(data.tasks_succeeded)>0){
+        const succeeded=Number(data.tasks_succeeded)||0;
+        const started=Number(data.tasks_started)||planned;
+        if(data.status==='completed'&&succeeded===started){
+          const adjustment=started===planned?'':` (rencana awal ${planned}; kuota berubah sebelum produksi)`;
+          setMessage(message,`${succeeded} dari ${started} tugas berhasil diproses${adjustment}. Semua hasil masuk antrean review dan belum dipublikasikan.`,'success');
+        }else{
+          setMessage(message,`Produksi sebagian: ${succeeded} dari ${started} tugas berhasil. Periksa rincian kegagalan di hasil produksi dan antrean review. Artikel belum dipublikasikan.`,'error');
+        }
       }else{
-        setMessage(message,`${data.tasks_succeeded} artikel berhasil diproses sesuai target yang tersedia. Periksa antrean review; artikel belum dipublikasikan.`,'success');
+        setMessage(message,data?.error||'Tidak ada tugas AI yang berhasil. Periksa hasil dan log sebelum mencoba ulang.','error');
       }
-      await audit('ai_news_scout_production_batch','ai_news_scout',null,{candidate_url:candidate.url,tasks_started:data?.tasks_started??0,tasks_succeeded:data?.tasks_succeeded??0,status:data?.status??null});
+      await audit('ai_news_scout_production_batch','ai_news_scout',null,{planned_tasks:planned,used_before:scan.used_today??null,daily_target:scan.daily_target??null,daily_max:scan.daily_max??null,tasks_started:data?.tasks_started??0,tasks_succeeded:data?.tasks_succeeded??0,status:data?.status??(data?.skipped?'skipped':null)});
 
       // Sinkronkan kuota dan ringkasan setelah produksi selesai.
       // Fungsi loadAI membaca ulang ai_daily_counters dari Supabase.
