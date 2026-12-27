@@ -1855,9 +1855,9 @@
       <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap">
         <div>
           <h3 style="margin:0 0 6px">Uji RSS Scout</h3>
-          <p class="helper-note" style="margin:0">Simulasi pemindaian RSS. Tidak membuat tugas AI atau memakai kuota; kegiatan uji tetap dicatat di Log Aktivitas.</p>
+          <p class="helper-note" style="margin:0">Simulasi pemindaian RSS. Mode ini tidak menjalankan AI, tidak membuat riwayat tugas, dan tidak memakai kuota harian.</p>
         </div>
-        <div style="display:flex;gap:8px;flex-wrap:wrap"><button type="button" class="tiny-button primary" id="runScoutDryTest">UJI SCOUT</button><button type="button" class="tiny-button" id="runScoutProductionOne">UJI PRODUKSI 1 ARTIKEL</button></div>
+        <div style="display:flex;gap:8px;flex-wrap:wrap"><button type="button" class="tiny-button primary" id="runScoutDryTest">UJI SCOUT</button><button type="button" class="tiny-button" id="runScoutProductionOne">UJI PRODUKSI SESUAI TARGET</button></div>
       </div>
       <p id="scoutDryTestMessage" class="form-message" role="status" aria-live="polite"></p>
       <pre id="scoutDryTestResult" hidden style="white-space:pre-wrap;overflow-wrap:anywhere;max-height:420px;overflow:auto;padding:12px;border-radius:8px;background:var(--surface-muted,#f5f6f8);font-size:12px"></pre>
@@ -1918,11 +1918,9 @@
       setMessage(message,'Uji Scout selesai. Periksa kandidat dan hasil penyaringan di bawah. Tidak ada tugas AI yang dijalankan.','success');
 
       await audit('ai_news_scout_dry_run','ai_news_scout',null,{
-        active_sources_found:data.active_sources_found??null,
         feeds_checked:data.feeds_checked??null,
-        rss_candidates:data.rss_candidates??null,
-        new_rss_candidates:data.new_rss_candidates??null,
-        education_candidates_passed:data.education_candidates_passed??null
+        candidates_found:data.candidates_found??null,
+        new_candidates:data.new_candidates??null
       });
     }catch(error){
       setMessage(message,error.message||'Uji Scout gagal dijalankan.','error');
@@ -1964,11 +1962,11 @@
       return;
     }
     if(!button||button.disabled)return;
-    const approved=window.confirm('Jalankan produksi SATU artikel dari kandidat pendidikan dengan skor tertinggi? Proses ini memakai kuota AI harian dan hasilnya hanya masuk antrean review, tidak dipublikasikan otomatis.');
+    const approved=window.confirm('Jalankan produksi sesuai target harian dari kandidat pendidikan yang lolos pemeriksaan? Proses ini memakai kuota AI harian. Semua hasil hanya masuk antrean review, tidak dipublikasikan otomatis.');
     if(!approved)return;
-    button.disabled=true;button.textContent='Menjalankan 1 artikel…';
+    button.disabled=true;button.textContent='Menjalankan sesuai target…';
     if(output){output.hidden=true;output.textContent='';}
-    setMessage(message,'Memeriksa ulang kandidat dan menjalankan satu tugas produksi…');
+    setMessage(message,'Memeriksa kandidat dan menjalankan produksi sesuai target harian…');
     try{
       const {data:sessionData,error:sessionError}=await RO.client.auth.getSession();
       if(sessionError)throw sessionError;
@@ -1982,17 +1980,17 @@
       const candidate=scan.preview[0];
       if(!candidate?.url)throw new Error('URL kandidat teratas tidak tersedia.');
       const {data,error}=await RO.client.functions.invoke('ai-news-scout',{
-        body:{production_one:true,candidate_url:candidate.url},
+        body:{production_batch:true},
         headers:{Authorization:`Bearer ${accessToken}`}
       });
       if(error)throw await scoutFunctionError(error,'Gagal menjalankan produksi melalui ai-news-scout.');
       if(output){output.textContent=JSON.stringify({selected_candidate:candidate,production_result:data},null,2);output.hidden=false;}
-      if(!data||data.success!==true||Number(data.tasks_succeeded)!==1){
+      if(!data||data.success!==true||Number(data.tasks_succeeded)!==Math.min(Number(scan.daily_target)||1,Number(scan.daily_max)||1,scan.preview.length)){
         setMessage(message,data?.error||'Produksi tidak berhasil diselesaikan. Periksa hasil dan log sebelum mencoba ulang.','error');
       }else{
-        setMessage(message,'Satu tugas produksi berhasil dikirim. Periksa antrean review; artikel belum dipublikasikan.','success');
+        setMessage(message,`${data.tasks_succeeded} artikel berhasil diproses sesuai target yang tersedia. Periksa antrean review; artikel belum dipublikasikan.`,'success');
       }
-      await audit('ai_news_scout_production_one','ai_news_scout',null,{candidate_url:candidate.url,tasks_started:data?.tasks_started??0,tasks_succeeded:data?.tasks_succeeded??0,status:data?.status??null});
+      await audit('ai_news_scout_production_batch','ai_news_scout',null,{candidate_url:candidate.url,tasks_started:data?.tasks_started??0,tasks_succeeded:data?.tasks_succeeded??0,status:data?.status??null});
 
       // Sinkronkan kuota dan ringkasan setelah produksi selesai.
       // Fungsi loadAI membaca ulang ai_daily_counters dari Supabase.
@@ -2001,7 +1999,7 @@
     }catch(error){
       setMessage(message,error.message||'Uji produksi gagal.','error');
       if(output){output.textContent=error.stack||error.message||String(error);output.hidden=false;}
-    }finally{button.disabled=false;button.textContent='UJI PRODUKSI 1 ARTIKEL';}
+    }finally{button.disabled=false;button.textContent='UJI PRODUKSI SESUAI TARGET';}
   }
 
   async function loadAI(){
@@ -3606,7 +3604,7 @@
 
     const categorySelect=$('#sourceCategory');
     const current=categorySelect.value;
-    categorySelect.innerHTML=[...new Set(['Nasional','Sumatera Utara','Pendidikan & Riset','Opini & Analisis',...state.categories.map(c=>c.name).filter(Boolean)])].map(name=>`<option value="${RO.esc(name)}">${RO.esc(name)}</option>`).join('');
+    categorySelect.innerHTML=[...new Set(['Nasional',...state.categories.map(c=>c.name)])].map(name=>`<option value="${RO.esc(name)}">${RO.esc(name)}</option>`).join('');
     if([...categorySelect.options].some(o=>o.value===current))categorySelect.value=current;
 
     $$('[data-category-edit]').forEach(b=>b.addEventListener('click',()=>{
@@ -3661,50 +3659,13 @@
     f.elements.category.value='Nasional';$('#sourceEditorTitle').textContent='Tambah sumber RSS';setMessage($('#sourceFormMessage'),'');$('#sourceEditor').hidden=false;
   });
   $('#sourceForm').addEventListener('submit',async e=>{
-    e.preventDefault();
-    const f=e.currentTarget;
-    const name=f.elements.name.value.trim();
-    const rawUrl=f.elements.feed_url.value.trim();
-    const category=f.elements.category.value;
-    const id=f.elements.id.value;
-    if(!name){setMessage($('#sourceFormMessage'),'Nama sumber wajib diisi.','error');return;}
-    let parsed;
-    try{parsed=new URL(rawUrl);}catch{setMessage($('#sourceFormMessage'),'Masukkan URL feed yang benar.','error');return;}
-    if(parsed.protocol!=='https:'||parsed.username||parsed.password){
-      setMessage($('#sourceFormMessage'),'URL sumber harus HTTPS dan tidak boleh memuat username atau password.','error');
-      return;
-    }
-    parsed.hash='';
-    const feed_url=parsed.href;
-    const normalizedUrl=value=>{
-      try{const u=new URL(String(value||''));u.hash='';return u.href.replace(/\/$/,'').toLowerCase();}
-      catch{return String(value||'').trim().toLowerCase();}
-    };
-    const duplicate=state.sourceFeeds.find(row=>
-      String(row.id)!==String(id)&&normalizedUrl(row.feed_url)===normalizedUrl(feed_url)
-    );
-    if(duplicate){
-      setMessage($('#sourceFormMessage'),`Alamat feed ini sudah terdaftar sebagai “${duplicate.name}”. Gunakan data yang sudah ada atau edit sumber tersebut.`,'error');
-      return;
-    }
-    const payload={name,feed_url,category,is_active:true};
-    const btn=f.querySelector('button[type="submit"]');
-    btn.disabled=true;
-    try{
-      const result=id
-        ?await RO.client.from('source_feeds').update({name,feed_url,category}).eq('id',id)
-        :await RO.client.from('source_feeds').insert(payload);
-      if(result.error)throw result.error;
-      await audit(id?'source_feed_updated':'source_feed_created','source_feed',id||feed_url,{name,feed_url,category});
-      $('#sourceEditor').hidden=true;
-      f.reset();
-      alertMsg(id?'Sumber RSS diperbarui.':'Sumber RSS disimpan.');
-      await loadTaxonomy();
-    }catch(error){
-      setMessage($('#sourceFormMessage'),error.message||'Gagal menyimpan sumber RSS.','error');
-    }finally{
-      btn.disabled=false;
-    }
+    e.preventDefault();const f=e.currentTarget;const name=f.elements.name.value.trim();const feed_url=f.elements.feed_url.value.trim();const category=f.elements.category.value;const id=f.elements.id.value;
+    let parsed;try{parsed=new URL(feed_url);}catch{setMessage($('#sourceFormMessage'),'Masukkan URL feed yang benar.','error');return;}
+    if(parsed.protocol!=='https:'){setMessage($('#sourceFormMessage'),'URL sumber harus menggunakan HTTPS.','error');return;}
+    const payload={name,feed_url,category,is_active:true};const btn=f.querySelector('button[type="submit"]');btn.disabled=true;
+    const result=id?await RO.client.from('source_feeds').update({name,feed_url,category}).eq('id',id):await RO.client.from('source_feeds').insert(payload);btn.disabled=false;
+    if(result.error){setMessage($('#sourceFormMessage'),result.error.message,'error');return;}
+    await audit(id?'source_feed_updated':'source_feed_created','source_feed',id||feed_url,{name,feed_url,category});$('#sourceEditor').hidden=true;f.reset();alertMsg(id?'Sumber RSS diperbarui.':'Sumber RSS disimpan.');await loadTaxonomy();
   });
 
   // =========================================================
