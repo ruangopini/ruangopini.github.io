@@ -3604,7 +3604,7 @@
 
     const categorySelect=$('#sourceCategory');
     const current=categorySelect.value;
-    categorySelect.innerHTML=[...new Set(['Nasional',...state.categories.map(c=>c.name)])].map(name=>`<option value="${RO.esc(name)}">${RO.esc(name)}</option>`).join('');
+    categorySelect.innerHTML=[...new Set(['Nasional','Sumatera Utara','Pendidikan & Riset','Opini & Analisis',...state.categories.map(c=>c.name).filter(Boolean)])].map(name=>`<option value="${RO.esc(name)}">${RO.esc(name)}</option>`).join('');
     if([...categorySelect.options].some(o=>o.value===current))categorySelect.value=current;
 
     $$('[data-category-edit]').forEach(b=>b.addEventListener('click',()=>{
@@ -3659,13 +3659,50 @@
     f.elements.category.value='Nasional';$('#sourceEditorTitle').textContent='Tambah sumber RSS';setMessage($('#sourceFormMessage'),'');$('#sourceEditor').hidden=false;
   });
   $('#sourceForm').addEventListener('submit',async e=>{
-    e.preventDefault();const f=e.currentTarget;const name=f.elements.name.value.trim();const feed_url=f.elements.feed_url.value.trim();const category=f.elements.category.value;const id=f.elements.id.value;
-    let parsed;try{parsed=new URL(feed_url);}catch{setMessage($('#sourceFormMessage'),'Masukkan URL feed yang benar.','error');return;}
-    if(parsed.protocol!=='https:'){setMessage($('#sourceFormMessage'),'URL sumber harus menggunakan HTTPS.','error');return;}
-    const payload={name,feed_url,category,is_active:true};const btn=f.querySelector('button[type="submit"]');btn.disabled=true;
-    const result=id?await RO.client.from('source_feeds').update({name,feed_url,category}).eq('id',id):await RO.client.from('source_feeds').insert(payload);btn.disabled=false;
-    if(result.error){setMessage($('#sourceFormMessage'),result.error.message,'error');return;}
-    await audit(id?'source_feed_updated':'source_feed_created','source_feed',id||feed_url,{name,feed_url,category});$('#sourceEditor').hidden=true;f.reset();alertMsg(id?'Sumber RSS diperbarui.':'Sumber RSS disimpan.');await loadTaxonomy();
+    e.preventDefault();
+    const f=e.currentTarget;
+    const name=f.elements.name.value.trim();
+    const rawUrl=f.elements.feed_url.value.trim();
+    const category=f.elements.category.value;
+    const id=f.elements.id.value;
+    if(!name){setMessage($('#sourceFormMessage'),'Nama sumber wajib diisi.','error');return;}
+    let parsed;
+    try{parsed=new URL(rawUrl);}catch{setMessage($('#sourceFormMessage'),'Masukkan URL feed yang benar.','error');return;}
+    if(parsed.protocol!=='https:'||parsed.username||parsed.password){
+      setMessage($('#sourceFormMessage'),'URL sumber harus HTTPS dan tidak boleh memuat username atau password.','error');
+      return;
+    }
+    parsed.hash='';
+    const feed_url=parsed.href;
+    const normalizedUrl=value=>{
+      try{const u=new URL(String(value||''));u.hash='';return u.href.replace(/\/$/,'').toLowerCase();}
+      catch{return String(value||'').trim().toLowerCase();}
+    };
+    const duplicate=state.sourceFeeds.find(row=>
+      String(row.id)!==String(id)&&normalizedUrl(row.feed_url)===normalizedUrl(feed_url)
+    );
+    if(duplicate){
+      setMessage($('#sourceFormMessage'),`Alamat feed ini sudah terdaftar sebagai “${duplicate.name}”. Gunakan data yang sudah ada atau edit sumber tersebut.`,'error');
+      return;
+    }
+    const payload={name,feed_url,category,is_active:true};
+    const btn=f.querySelector('button[type="submit"]');
+    btn.disabled=true;
+    try{
+      const result=id
+        ?await RO.client.from('source_feeds').update({name,feed_url,category}).eq('id',id)
+        :await RO.client.from('source_feeds').insert(payload);
+      if(result.error)throw result.error;
+      await audit(id?'source_feed_updated':'source_feed_created','source_feed',id||feed_url,{name,feed_url,category});
+      $('#sourceEditor').hidden=true;
+      f.reset();
+      alertMsg(id?'Sumber RSS diperbarui.':'Sumber RSS disimpan.');
+      await loadTaxonomy();
+    }catch(error){
+      setMessage($('#sourceFormMessage'),error.message||'Gagal menyimpan sumber RSS.','error');
+    }finally{
+      btn.disabled=false;
+    }
   });
 
   // =========================================================
