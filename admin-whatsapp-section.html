@@ -1,0 +1,31 @@
+<!-- Tambahkan tombol ini di dalam nav.side-nav -->
+<button class="side-link" data-view="whatsapp"><span>☏</span> WhatsApp Customer Service</button>
+
+<!-- Tambahkan section ini di dalam main.admin-main, sebelum </main> -->
+<section class="admin-view" id="view-whatsapp">
+  <div class="view-toolbar"><div><span class="eyebrow">LAYANAN PEMBACA</span><h2>WhatsApp Customer Service</h2><p>Kelola layanan, FAQ, batas AI, dan riwayat pesan.</p></div><button class="button button-outline" id="waReload">Muat ulang</button></div>
+  <div class="wa-summary-grid" id="waStats"><article class="panel"><small>Status layanan</small><b id="waServiceStatus">Memuat…</b></article><article class="panel"><small>AI hari ini</small><b id="waAiUsage">—</b></article><article class="panel"><small>Percakapan</small><b id="waConversationCount">—</b></article></div>
+  <form id="waSettingsForm" class="panel wa-panel">
+    <div class="wa-panel-heading"><div><h3>Pengaturan layanan</h3><p>Menonaktifkan layanan tidak menghapus riwayat percakapan.</p></div></div>
+    <div class="wa-toggle-grid">
+      <label class="settings-check"><input type="checkbox" name="service_enabled"><span><b>Aktifkan layanan WhatsApp</b><small>Jika nonaktif, bot tidak membalas pesan masuk.</small></span></label>
+      <label class="settings-check"><input type="checkbox" name="ai_enabled"><span><b>Izinkan jawaban AI</b><small>AI hanya dipanggil jika FAQ tidak cocok dan kuota tersedia.</small></span></label>
+      <label class="settings-check"><input type="checkbox" name="quota_saving_mode"><span><b>Mode hemat kuota</b><small>Jika aktif, sistem hanya memakai FAQ dan jawaban standar.</small></span></label>
+    </div>
+    <div class="wa-fields">
+      <label>Nomor layanan<input name="service_phone" type="text" maxlength="40" placeholder="+62…"></label>
+      <label>Jam mulai<input name="service_start" type="time" required></label><label>Jam selesai<input name="service_end" type="time" required></label>
+      <label>Batas AI global per hari<input name="daily_ai_limit" type="number" min="0" max="1000" required></label>
+      <label>Batas AI per nomor per hari<input name="per_number_daily_limit" type="number" min="0" max="100" required></label>
+    </div>
+    <label>Pesan sambutan<textarea name="welcome_message" rows="2" maxlength="1000"></textarea></label>
+    <label>Balasan di luar jam layanan<textarea name="after_hours_message" rows="2" maxlength="1000"></textarea></label>
+    <label>Balasan jika FAQ/AI tidak dapat menjawab<textarea name="fallback_message" rows="2" maxlength="1000"></textarea></label>
+    <p class="form-message" id="waSettingsMessage" aria-live="polite"></p><div class="wa-settings-actions"><button class="button button-primary" type="submit">Simpan pengaturan WhatsApp</button><button class="button button-danger-outline" type="button" id="waResetSettings">Hapus konfigurasi / pulihkan default</button></div><div class="wa-history"><h4>Riwayat konfigurasi</h4><div id="waSettingsHistory">Memuat riwayat…</div></div>
+  </form>
+  <div class="wa-two-col">
+    <form id="waFaqForm" class="panel wa-panel"><h3>Tambah FAQ</h3><label>Pertanyaan<input name="question" required maxlength="300"></label><label>Kata kunci (pisahkan dengan koma)<input name="keywords" required placeholder="kirim berita, kontribusi"></label><label>Jawaban<textarea name="answer" required rows="4" maxlength="2500"></textarea></label><p class="form-message" id="waFaqMessage"></p><button class="button button-primary" type="submit">Tambah FAQ</button><div id="waFaqList" class="wa-faq-list">Memuat FAQ…</div></form>
+    <div class="panel wa-panel"><h3>Riwayat percakapan</h3><p class="helper-note">Riwayat hanya dapat dibaca Super Admin. Admin dapat mengambil alih percakapan dan mengirim balasan manual selama jendela layanan WhatsApp masih terbuka.</p><div id="waConversationList" class="wa-conversation-list">Memuat percakapan…</div><div id="waMessageThread" class="wa-message-thread">Pilih percakapan untuk melihat pesan.</div><form id="waManualReplyForm" class="wa-manual-reply" hidden><label>Balasan manual<textarea name="text" rows="3" maxlength="3500" required placeholder="Tulis balasan untuk pembaca…"></textarea></label><button type="submit" class="button button-primary">Kirim balasan manual</button><p id="waManualReplyMessage" class="form-message"></p></form></div>
+  </div>
+  <div class="settings-lock-note"><b>Catatan integrasi</b><span>• Token Meta dan App Secret hanya disimpan pada Supabase Edge Function Secrets, bukan di halaman ini.</span><span>• Fitur AI membutuhkan OPENAI_API_KEY dan menggunakan API berbayar. FAQ dan jawaban standar tidak memanggil AI.</span><span>• Riwayat percakapan tetap tersimpan meskipun layanan dinonaktifkan.</span></div>
+</section>
