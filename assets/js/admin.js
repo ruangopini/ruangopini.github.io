@@ -1,6 +1,6 @@
 /* RUANG OPINI — Master Admin
  * Pengganti lengkap assets/js/admin.js
- * Alur editorial: Reporter AI -> Editor AI -> Publikasi otomatis jika lolos QC; Super Admin dapat menarik publikasi.
+ * Alur editorial: Reporter AI -> Editor AI -> publikasi otomatis setelah QC lengkap; Super Admin dapat menarik dan mengedit.
  */
 (()=>{
   'use strict';
@@ -22,8 +22,8 @@
     editing:'Penyuntingan',approved_submission:'Disetujui',
     rejected_submission:'Ditolak',paid:'Lunas',pending:'Menunggu',proof_submitted:'Menunggu verifikasi',cancelled:'Dibatalkan',
     active:'Aktif',paused:'Jeda',expired:'Berakhir',hidden:'Disembunyikan',
-    ready_for_owner:'Lolos QC — siap terbit otomatis',
-    owner_approved:'Disetujui pemilik',auto_published:'Terbit otomatis',
+    ready_for_owner:'Menunggu persetujuan pemilik',
+    owner_approved:'Disetujui pemilik',
     rejected_by_owner:'Ditolak pemilik',
     hold:'Ditahan editor',reject:'Ditolak editor'
   };
@@ -41,6 +41,14 @@
   }
 
   function date(v){return v?RO.fmtDate(v):'—';}
+
+  function updateEditorialPolicyCopy(){
+    const oldCopy='AI membantu riset dan penyiapan draf. Persetujuan publikasi selalu di tangan editor manusia.';
+    const newCopy='AI membantu riset, verifikasi, penulisan, dan penyuntingan berita pendidikan. Berita yang lolos seluruh pemeriksaan editorial diterbitkan otomatis; Super Admin dapat menarik berita untuk diedit dan menerbitkan kembali.';
+    document.querySelectorAll('p,small,div').forEach(node=>{
+      if(node.children.length===0&&node.textContent.trim()===oldCopy)node.textContent=newCopy;
+    });
+  }
 
   function jakartaDateKey(){
     const parts=new Intl.DateTimeFormat('en-US',{
@@ -1205,7 +1213,7 @@
 
     const canApprove=state.profile?.role==='super_admin';
     const ready=state.aiRuns.filter(run=>
-      ['hold','reject'].includes(run.editorial_status)&&!run.article_id
+      run.editorial_status==='ready_for_owner'&&!run.article_id
     );
 
     if(!canApprove){
@@ -1215,9 +1223,9 @@
 
     queue.innerHTML=`
       <div>
-        <h2>Antrean Pemeriksaan Khusus</h2>
+        <h2>Hasil Editorial yang Memerlukan Tindakan</h2>
         <p class="helper-note">
-          Hanya naskah yang ditahan atau ditolak Editor AI ditampilkan di sini. Naskah yang lolos seluruh pemeriksaan sudah diterbitkan otomatis.
+          Artikel yang lolos QC diterbitkan otomatis. Antrean ini hanya menampilkan hasil lama yang belum diproses atau perlu keputusan Super Admin.
         </p>
       </div>
 
@@ -1287,18 +1295,23 @@
             `:''}
 
             <div class="editorial-owner-actions">
-              <span class="status-pill">Tidak diterbitkan otomatis</span>
+              <button type="button"
+                class="tiny-button primary"
+                data-editorial-approve="${RO.esc(run.id)}">
+                Terbitkan artikel
+              </button>
+
               <button type="button"
                 class="tiny-button"
                 data-editorial-reject="${RO.esc(run.id)}">
-                Tutup pemeriksaan (tetap tidak terbit)
+                Tolak naskah
               </button>
             </div>
           </article>
         `;
       }).join('')||`
         <div class="empty-state">
-          Tidak ada naskah yang memerlukan pemeriksaan khusus saat ini.
+          Belum ada naskah yang menunggu persetujuan pemilik.
         </div>
       `}
     `;
@@ -1324,7 +1337,7 @@
     if(!item.body.trim())throw new Error('Isi artikel masih kosong.');
 
     if(!confirm(
-      `Setujui naskah ini dan simpan sebagai Draft?\n\n${item.title}\n\nArtikel belum diterbitkan ke website publik.`
+      `Terbitkan naskah yang telah lolos QC ini ke website publik?\n\n${item.title}`
     ))return;
 
     const payload={
@@ -1336,8 +1349,9 @@
       body:item.body,
       location:item.location||null,
       source_urls:item.source_urls,
-      status:'draft',
-      editorial_status:'owner_approved',
+      status:'published',
+      published_at:new Date().toISOString(),
+      editorial_status:'editorial_auto_approved',
       editorial_summary:item.excerpt,
       editorial_notes:item.notes,
       cover_image:run.cover_image||null,
@@ -1380,7 +1394,7 @@
       title:item.title
     });
 
-    alertMsg('Naskah sudah dibuat sebagai Draft setelah pemeriksaan manual.');
+    alertMsg('Artikel berhasil diterbitkan. Super Admin tetap dapat menariknya untuk diedit.');
     await loadAI();
     await loadArticles();
   }
@@ -1504,8 +1518,8 @@
                         </button>
                       `:''}
                       ${alreadySent?`
-                        <button type="button" class="tiny-button" disabled title="Hasil AI ini sudah terhubung ke artikel.">
-                          ${r.editorial_status==='auto_published'?'Terbit otomatis':'Artikel sudah dibuat'}
+                        <button type="button" class="tiny-button" disabled title="Hasil AI ini sudah dikirim dan terhubung ke artikel.">
+                          Artikel sudah dikirim
                         </button>
                       `:''}
 
@@ -2020,6 +2034,7 @@
   }
 
   async function loadAI(){
+    updateEditorialPolicyCopy();
     try{
       const [staff,runs,countResult,settings,counterResult]=await Promise.all([
         RO.client.from('ai_employees')
@@ -3169,6 +3184,7 @@
   }
 
   async function loadSettings(){
+    updateEditorialPolicyCopy();
     const {data,error}=await RO.client.from('site_settings').select('*').eq('id',1).single();
     if(error){reportError(error);setMessage($('#settingsMessage'),`Pengaturan tidak dapat dimuat: ${error.message}`,'error');return;}
     settingsRecord=data;settingsHistory=Array.isArray(data.settings_history)?data.settings_history:[];
