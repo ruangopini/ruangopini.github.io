@@ -1,6 +1,6 @@
 /* RUANG OPINI — Master Admin
  * Pengganti lengkap assets/js/admin.js
- * Alur editorial: Reporter AI -> Editor AI -> Persetujuan Pemilik.
+ * Alur editorial: Reporter AI -> Editor AI -> Publikasi otomatis jika lolos QC; Super Admin dapat menarik publikasi.
  */
 (()=>{
   'use strict';
@@ -22,8 +22,8 @@
     editing:'Penyuntingan',approved_submission:'Disetujui',
     rejected_submission:'Ditolak',paid:'Lunas',pending:'Menunggu',proof_submitted:'Menunggu verifikasi',cancelled:'Dibatalkan',
     active:'Aktif',paused:'Jeda',expired:'Berakhir',hidden:'Disembunyikan',
-    ready_for_owner:'Menunggu persetujuan pemilik',
-    owner_approved:'Disetujui pemilik',
+    ready_for_owner:'Lolos QC — siap terbit otomatis',
+    owner_approved:'Disetujui pemilik',auto_published:'Terbit otomatis',
     rejected_by_owner:'Ditolak pemilik',
     hold:'Ditahan editor',reject:'Ditolak editor'
   };
@@ -1205,7 +1205,7 @@
 
     const canApprove=state.profile?.role==='super_admin';
     const ready=state.aiRuns.filter(run=>
-      run.editorial_status==='ready_for_owner'&&!run.article_id
+      ['hold','reject'].includes(run.editorial_status)&&!run.article_id
     );
 
     if(!canApprove){
@@ -1215,10 +1215,9 @@
 
     queue.innerHTML=`
       <div>
-        <h2>Antrean Persetujuan Pemilik</h2>
+        <h2>Antrean Pemeriksaan Khusus</h2>
         <p class="helper-note">
-          Naskah yang sudah melewati proses reporter AI dan Editor AI.
-          Periksa hasil akhir sebelum menyetujui atau menolak.
+          Hanya naskah yang ditahan atau ditolak Editor AI ditampilkan di sini. Naskah yang lolos seluruh pemeriksaan sudah diterbitkan otomatis.
         </p>
       </div>
 
@@ -1288,23 +1287,18 @@
             `:''}
 
             <div class="editorial-owner-actions">
-              <button type="button"
-                class="tiny-button primary"
-                data-editorial-approve="${RO.esc(run.id)}">
-                Setujui dan buat Draft
-              </button>
-
+              <span class="status-pill">Tidak diterbitkan otomatis</span>
               <button type="button"
                 class="tiny-button"
                 data-editorial-reject="${RO.esc(run.id)}">
-                Tolak naskah
+                Tutup pemeriksaan (tetap tidak terbit)
               </button>
             </div>
           </article>
         `;
       }).join('')||`
         <div class="empty-state">
-          Belum ada naskah yang menunggu persetujuan pemilik.
+          Tidak ada naskah yang memerlukan pemeriksaan khusus saat ini.
         </div>
       `}
     `;
@@ -1386,7 +1380,7 @@
       title:item.title
     });
 
-    alertMsg('Naskah disetujui. Artikel sudah dibuat sebagai Draft.');
+    alertMsg('Naskah sudah dibuat sebagai Draft setelah pemeriksaan manual.');
     await loadAI();
     await loadArticles();
   }
@@ -1510,8 +1504,8 @@
                         </button>
                       `:''}
                       ${alreadySent?`
-                        <button type="button" class="tiny-button" disabled title="Hasil AI ini sudah dikirim dan terhubung ke artikel.">
-                          Artikel sudah dikirim
+                        <button type="button" class="tiny-button" disabled title="Hasil AI ini sudah terhubung ke artikel.">
+                          ${r.editorial_status==='auto_published'?'Terbit otomatis':'Artikel sudah dibuat'}
                         </button>
                       `:''}
 
@@ -2093,7 +2087,7 @@
       const quotaLabel=$('#aiQuotaLabel');
       if(quotaLabel)quotaLabel.textContent=` / ${state.aiDailyMax} batas harian`;
       const policy=$('.ai-policy-banner');
-      if(policy)policy.innerHTML=`<b>Aturan produksi:</b> target ${state.aiDailyTarget} artikel AI/hari, batas maksimal ${state.aiDailyMax} artikel AI/hari. Semua hasil masuk antrean review dan tidak dapat terbit otomatis.`;
+      if(policy)policy.innerHTML=`<b>Aturan produksi:</b> target ${state.aiDailyTarget} artikel AI/hari, batas maksimal ${state.aiDailyMax} artikel AI/hari. Hasil yang lolos seluruh QC diterbitkan otomatis; hasil yang ditahan atau ditolak tidak dipublikasikan.`;
 
       ensureScoutTestPanel();
 
@@ -3165,7 +3159,7 @@
     updateAiQuotaUi();
     const quotaLabel=$('#aiQuotaLabel');if(quotaLabel)quotaLabel.textContent=` / ${payload.ai_daily_max} batas harian`;
     const policy=$('.ai-policy-banner');
-    if(policy)policy.textContent=`Aturan produksi: target ${payload.ai_daily_target} artikel AI/hari, batas maksimal ${payload.ai_daily_max} artikel AI/hari. Semua hasil masuk antrean review dan tidak dapat terbit otomatis.`;
+    if(policy)policy.textContent=`Aturan produksi: target ${payload.ai_daily_target} artikel AI/hari, batas maksimal ${payload.ai_daily_max} artikel AI/hari. Hasil yang lolos seluruh QC diterbitkan otomatis; hasil yang ditahan atau ditolak tidak dipublikasikan.`;
     const overviewQuota=$('#statAiToday')?.parentElement?.querySelector('small');
     if(overviewQuota)overviewQuota.textContent=`Target ${payload.ai_daily_target} · batas maksimal ${payload.ai_daily_max}`;
     fillSettingsForm(settingsRecord);renderSettingsHistory();
@@ -3183,7 +3177,7 @@
     state.aiDailyMax=Math.max(state.aiDailyTarget,Math.min(100,Number(data.ai_daily_max)||5));
     const quotaLabel=$('#aiQuotaLabel');if(quotaLabel)quotaLabel.textContent=` / ${state.aiDailyMax} batas harian`;
     const policy=$('.ai-policy-banner');
-    if(policy)policy.textContent=`Aturan produksi: target ${state.aiDailyTarget} artikel AI/hari, batas maksimal ${state.aiDailyMax} artikel AI/hari. Semua hasil masuk antrean review dan tidak dapat terbit otomatis.`;
+    if(policy)policy.textContent=`Aturan produksi: target ${state.aiDailyTarget} artikel AI/hari, batas maksimal ${state.aiDailyMax} artikel AI/hari. Hasil yang lolos seluruh QC diterbitkan otomatis; hasil yang ditahan atau ditolak tidak dipublikasikan.`;
     const overviewQuota=$('#statAiToday')?.parentElement?.querySelector('small');
     if(overviewQuota)overviewQuota.textContent=`Target ${state.aiDailyTarget} · batas maksimal ${state.aiDailyMax}`;
   }
