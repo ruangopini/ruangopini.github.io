@@ -1471,6 +1471,9 @@
               const short=summary.length>260
                 ?summary.slice(0,260)+'…':summary;
 
+              const isPublishedRun=Boolean(r.article_id)&&normalizedStatus(r.editorial_status)==='published';
+              const displayStatus=isPublishedRun?'published':r.status;
+              const showEditorialStatus=r.editorial_status&&normalizedStatus(r.editorial_status)!==normalizedStatus(displayStatus);
               const isReview=normalizedStatus(r.status)==='review';
               const alreadySent=Boolean(r.article_id);
               const canPrepare=isReview&&canManage&&!alreadySent;
@@ -1500,8 +1503,8 @@
                   </td>
 
                   <td>
-                    ${pill(r.status)}
-                    ${r.editorial_status?`
+                    ${pill(displayStatus)}
+                    ${showEditorialStatus?`
                       <br>${pill(r.editorial_status)}
                     `:''}
                   </td>
@@ -1972,7 +1975,7 @@
       return;
     }
     if(!button||button.disabled)return;
-    const approved=window.confirm('Jalankan produksi sesuai target harian dari kandidat pendidikan yang lolos pemeriksaan? Proses ini memakai kuota AI harian. Semua hasil hanya masuk antrean review, tidak dipublikasikan otomatis.');
+    const approved=window.confirm('Jalankan produksi sesuai target harian dari kandidat pendidikan yang lolos pemeriksaan? Proses ini memakai kuota AI harian. Artikel yang lolos verifikasi sumber, QC editorial, dan memiliki sampul layak akan diterbitkan otomatis. Artikel yang ditahan atau ditolak tidak dipublikasikan.');
     if(!approved)return;
     button.disabled=true;button.textContent='Menjalankan sesuai target…';
     if(output){output.hidden=true;output.textContent='';}
@@ -1993,7 +1996,7 @@
         const quotaExhausted=Number(scan.remaining_target)<=0||Number(scan.remaining_max)<=0;
         const skipMessage=quotaExhausted
           ?`Target harian atau batas kuota sudah tercapai. Terpakai ${scan.used_today??0}; target ${scan.daily_target??'-'}, batas maksimal ${scan.daily_max??'-'}. Tidak ada produksi dijalankan.`
-          :'Belum ada kandidat pendidikan yang lolos pemeriksaan. Tidak ada kuota yang digunakan.';
+          :'Belum ada kandidat pendidikan yang lolos pemeriksaan lengkap. Tidak ada tugas AI yang dijalankan dan tidak ada kuota yang digunakan.';
         setMessage(message,scan.reason||skipMessage,'error');
         await audit('ai_news_scout_production_batch_skipped','ai_news_scout',null,{used_today:scan.used_today??0,daily_target:scan.daily_target??null,daily_max:scan.daily_max??null,reason:scan.reason??skipMessage});
         await loadAI();
@@ -2012,11 +2015,15 @@
       }else if(data?.success===true&&Number(data.tasks_succeeded)>0){
         const succeeded=Number(data.tasks_succeeded)||0;
         const started=Number(data.tasks_started)||planned;
+        const outcomes=Array.isArray(data.results)?data.results:[];
+        const published=Number(data.published)||outcomes.filter(item=>item.success===true&&item.editorial_status==='published').length;
+        const held=Number(data.held)||outcomes.filter(item=>item.success===true&&item.editorial_status==='hold').length;
+        const rejected=Number(data.rejected)||outcomes.filter(item=>item.success===true&&item.editorial_status==='reject').length;
         if(data.status==='completed'&&succeeded===started){
           const adjustment=started===planned?'':` (rencana awal ${planned}; kuota berubah sebelum produksi)`;
-          setMessage(message,`${succeeded} dari ${started} tugas berhasil diproses${adjustment}. Semua hasil masuk antrean review dan belum dipublikasikan.`,'success');
+          setMessage(message,`Produksi selesai: ${succeeded} dari ${started} tugas berhasil diproses${adjustment}. ${published} artikel otomatis terbit; ${held} ditahan untuk pemeriksaan lanjutan; ${rejected} ditolak Editor AI. Hanya artikel yang lolos QC dan memiliki sampul layak yang tampil ke publik.`,'success');
         }else{
-          setMessage(message,`Produksi sebagian: ${succeeded} dari ${started} tugas berhasil. Periksa rincian kegagalan di hasil produksi dan antrean review. Artikel belum dipublikasikan.`,'error');
+          setMessage(message,`Produksi sebagian: ${succeeded} dari ${started} tugas berhasil. ${published} artikel otomatis terbit, ${held} ditahan, dan ${rejected} ditolak. Periksa rincian kegagalan sebelum menjalankan ulang.`,'error');
         }
       }else{
         setMessage(message,data?.error||'Tidak ada tugas AI yang berhasil. Periksa hasil dan log sebelum mencoba ulang.','error');
